@@ -30,3 +30,12 @@ packages/
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# Node & Frontend
+node_modules/
+dist-ssr/
+*.local
+
+# Tauri / Rust target
+src-tauri/target/
+src-tauri/binaries/
