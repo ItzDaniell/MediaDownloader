@@ -12,11 +12,11 @@
   "app": {
     "windows": [
       {
-        "title": "Media Downloader Pro • Enterprise Edition",
-        "width": 960,
-        "height": 720,
-        "minWidth": 860,
-        "minHeight": 660,
+        "title": "Media Downloader",
+        "width": 1060,
+        "height": 680,
+        "minWidth": 760,
+        "minHeight": 580,
         "center": true
       }
     ],
