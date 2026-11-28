@@ -13,8 +13,8 @@ import {
   Moon,
   StopCircle,
 } from "lucide-react";
+import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { open as openShell } from "@tauri-apps/plugin-shell";
 import { PlatformBadge } from "./components/PlatformBadge";
 import { NotificationModal, NotificationData } from "./components/NotificationModal";
 import { Card, CardContent } from "./components/ui/card";
@@ -150,7 +150,7 @@ export function App() {
     if (!target) return;
 
     try {
-      await openShell(target);
+      await invoke("open_folder", { path: target });
     } catch (err) {
       setModal({
         isOpen: true,

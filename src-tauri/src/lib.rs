@@ -17,6 +17,40 @@ fn get_backend_url() -> String {
     format!("http://127.0.0.1:{}", BACKEND_PORT)
 }
 
+#[tauri::command]
+fn open_folder(path: String) -> Result<(), String> {
+    let p = std::path::Path::new(&path);
+    if !p.exists() {
+        let _ = std::fs::create_dir_all(p);
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        Command::new("explorer")
+            .arg(&path)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        Command::new("open")
+            .arg(&path)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        Command::new("xdg-open")
+            .arg(&path)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+
+    Ok(())
+}
+
 fn is_backend_running() -> bool {
     if let Ok(stream) = std::net::TcpStream::connect(format!("127.0.0.1:{}", BACKEND_PORT)) {
         drop(stream);
@@ -112,7 +146,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_process::init())
-        .invoke_handler(tauri::generate_handler![get_backend_url])
+        .invoke_handler(tauri::generate_handler![get_backend_url, open_folder])
         .on_window_event(|window, event| {
             if let WindowEvent::Destroyed = event {
                 let app = window.app_handle();

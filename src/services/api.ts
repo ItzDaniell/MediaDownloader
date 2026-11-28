@@ -155,26 +155,73 @@ export function subscribeToProgress(
   onEvent: (event: DownloadProgressEvent) => void,
   onError?: (err: unknown) => void
 ): () => void {
+  let closed = false;
+  let lastProgress = -1;
+  let lastMessage = "";
+  let lastStatus = "";
+
+  const emitIfChanged = (raw: Record<string, unknown>) => {
+    if (closed) return;
+    const data: DownloadProgressEvent = {
+      jobId: String(raw.jobId ?? raw.JobId ?? jobId),
+      progress: Number(raw.progress ?? raw.Progress ?? 0),
+      status: String(raw.status ?? raw.Status ?? "running") as DownloadProgressEvent["status"],
+      message: String(raw.message ?? raw.Message ?? ""),
+      errorMessage: (raw.errorMessage ?? raw.ErrorMessage) as string | undefined,
+      targetPath: (raw.targetPath ?? raw.TargetPath) as string | undefined,
+    };
+
+    if (
+      data.progress !== lastProgress ||
+      data.message !== lastMessage ||
+      data.status !== lastStatus
+    ) {
+      lastProgress = data.progress;
+      lastMessage = data.message;
+      lastStatus = data.status;
+      onEvent(data);
+    }
+
+    if (data.status === "completed" || data.status === "error" || data.status === "cancelled") {
+      cleanup();
+    }
+  };
+
   const eventSource = new EventSource(`${baseUrl}/api/download/${jobId}/progress`);
 
   eventSource.onmessage = (e) => {
     try {
-      const data: DownloadProgressEvent = JSON.parse(e.data);
-      onEvent(data);
-      if (data.status === "completed" || data.status === "error" || data.status === "cancelled") {
-        eventSource.close();
-      }
+      const parsed = JSON.parse(e.data);
+      emitIfChanged(parsed);
     } catch (err) {
       onError?.(err);
     }
   };
 
-  eventSource.onerror = (err) => {
-    onError?.(err);
+  eventSource.onerror = () => {
     eventSource.close();
   };
 
-  return () => {
+  // Respaldo de polling ligero cada 500ms por si WebView2 bloquea o retrasa SSE
+  const pollTimer = window.setInterval(async () => {
+    if (closed) return;
+    try {
+      const res = await fetch(`${baseUrl}/api/download/${jobId}/status`);
+      if (res.ok) {
+        const parsed = await res.json();
+        emitIfChanged(parsed);
+      }
+    } catch {
+      // Silencioso durante reintento
+    }
+  }, 500);
+
+  const cleanup = () => {
+    if (closed) return;
+    closed = true;
+    window.clearInterval(pollTimer);
     eventSource.close();
   };
+
+  return cleanup;
 }

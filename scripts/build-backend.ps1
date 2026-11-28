@@ -14,5 +14,12 @@ if (!(Test-Path $binariesDir)) {
 
 Copy-Item -Path (Join-Path $publishDir "MediaDownloader.Core.exe") -Destination $targetBin -Force
 
+$debugBinDir = "src-tauri\target\debug"
+if (Test-Path $debugBinDir) {
+    Stop-Process -Name "mediadownloader-core" -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Milliseconds 600
+    Copy-Item -Path (Join-Path $publishDir "MediaDownloader.Core.exe") -Destination (Join-Path $debugBinDir "mediadownloader-core.exe") -Force
+}
+
 $sizeMB = [math]::Round((Get-Item $targetBin).Length / 1MB, 2)
 Write-Host "==> Sidecar .NET listo: $targetBin ($sizeMB MB)" -ForegroundColor Green

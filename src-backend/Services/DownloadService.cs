@@ -215,7 +215,10 @@ namespace MediaDownloader.Core.Services
             var args = new List<string>
             {
                 "--no-warnings",
-                "--no-playlist"
+                "--no-playlist",
+                "--newline",
+                "--concurrent-fragments",
+                "4"
             };
 
             string ffmpegPath = FFmpegManager.GetFFmpegPath();
@@ -288,16 +291,41 @@ namespace MediaDownloader.Core.Services
                     {
                         if (!string.IsNullOrWhiteSpace(e.Data))
                         {
-                            if (e.Data.Contains("[download]") && e.Data.Contains("%"))
-                            {
-                                NotifyStatus(e.Data.Trim());
+                            string line = e.Data.Trim();
 
-                                var match = Regex.Match(e.Data, @"(\d+(\.\d+)?)%");
+                            if (line.Contains("[download]") && line.Contains("%"))
+                            {
+                                NotifyStatus(line);
+
+                                var match = Regex.Match(line, @"(\d+(\.\d+)?)%");
                                 if (match.Success && double.TryParse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture, out double percent))
                                 {
                                     ProgressChanged?.Invoke(this, percent);
                                 }
                             }
+                            else if (line.StartsWith("[youtube]") || line.StartsWith("[twitter]") || line.StartsWith("[generic]"))
+                            {
+                                NotifyStatus("Analizando enlace y obteniendo metadatos...");
+                            }
+                            else if (line.StartsWith("[info]"))
+                            {
+                                NotifyStatus("Seleccionando mejor calidad disponible...");
+                            }
+                            else if (line.StartsWith("[download] Destination:"))
+                            {
+                                NotifyStatus("Iniciando transferencia de datos...");
+                            }
+                            else if (line.StartsWith("[ExtractAudio]"))
+                            {
+                                NotifyStatus("Convirtiendo audio a MP3 con FFmpeg...");
+                                ProgressChanged?.Invoke(this, 96);
+                            }
+                            else if (line.StartsWith("[Merger]") || line.StartsWith("[Fixup"))
+                            {
+                                NotifyStatus("Combinando video y audio con FFmpeg...");
+                                ProgressChanged?.Invoke(this, 97);
+                            }
+
                             outputBuilder.AppendLine(e.Data);
                         }
                     };

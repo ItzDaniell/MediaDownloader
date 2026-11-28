@@ -148,7 +148,30 @@ app.MapPost("/api/download/{jobId}/cancel", (string jobId, JobManager jobManager
     return Results.Ok(new { status = "cancelled" });
 });
 
+// 7b. Consultar estado actual del trabajo (respaldo polling)
+app.MapGet("/api/download/{jobId}/status", (string jobId, JobManager jobManager) =>
+{
+    var job = jobManager.GetJob(jobId);
+    if (job == null)
+        return Results.NotFound(new { error = "Trabajo no encontrado" });
+
+    return Results.Ok(new DownloadProgressEvent
+    {
+        JobId = job.Id,
+        Progress = job.Progress,
+        Status = job.Status,
+        Message = job.LastMessage,
+        ErrorMessage = job.ErrorMessage,
+        TargetPath = job.Status == "completed" ? job.DownloadPath : null
+    });
+});
+
 // 8. Server-Sent Events (SSE) para progreso en tiempo real
+var sseJsonOptions = new JsonSerializerOptions
+{
+    PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+};
+
 app.MapGet("/api/download/{jobId}/progress", async (string jobId, JobManager jobManager, HttpContext context, CancellationToken ct) =>
 {
     var job = jobManager.GetJob(jobId);
@@ -169,9 +192,11 @@ app.MapGet("/api/download/{jobId}/progress", async (string jobId, JobManager job
         JobId = job.Id,
         Progress = job.Progress,
         Status = job.Status,
-        Message = job.LastMessage
+        Message = job.LastMessage,
+        ErrorMessage = job.ErrorMessage,
+        TargetPath = job.Status == "completed" ? job.DownloadPath : null
     };
-    await context.Response.WriteAsync($"data: {JsonSerializer.Serialize(initialEvent)}\n\n", ct);
+    await context.Response.WriteAsync($"data: {JsonSerializer.Serialize(initialEvent, sseJsonOptions)}\n\n", ct);
     await context.Response.Body.FlushAsync(ct);
 
     // Si ya completó o falló, cerrar
@@ -183,7 +208,7 @@ app.MapGet("/api/download/{jobId}/progress", async (string jobId, JobManager job
     {
         while (reader.TryRead(out var progressEvent))
         {
-            string payload = JsonSerializer.Serialize(progressEvent);
+            string payload = JsonSerializer.Serialize(progressEvent, sseJsonOptions);
             await context.Response.WriteAsync($"data: {payload}\n\n", ct);
             await context.Response.Body.FlushAsync(ct);
 
