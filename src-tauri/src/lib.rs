@@ -18,7 +18,6 @@ fn get_backend_url() -> String {
 }
 
 fn is_backend_running() -> bool {
-    // Simple TCP connection check on localhost port
     if let Ok(stream) = std::net::TcpStream::connect(format!("127.0.0.1:{}", BACKEND_PORT)) {
         drop(stream);
         return true;
@@ -34,20 +33,30 @@ fn start_backend() -> Option<Child> {
 
     println!("[Tauri] Iniciando servicio backend .NET...");
 
+    let current_pid = std::process::id().to_string();
     let exe_dir = std::env::current_exe()
         .ok()
         .and_then(|p| p.parent().map(|p| p.to_path_buf()))
         .unwrap_or_else(|| std::path::PathBuf::from("."));
 
-    // 1. Probar binario empaquetado en release junto a la app
-    let release_bin = exe_dir.join("MediaDownloader.Core.exe");
-    if release_bin.exists() {
-        let mut cmd = Command::new(&release_bin);
-        #[cfg(windows)]
-        cmd.creation_flags(CREATE_NO_WINDOW);
-        cmd.env("PORT", BACKEND_PORT.to_string());
-        if let Ok(child) = cmd.spawn() {
-            return Some(child);
+    // 1. Buscar sidecar empaquetado junto al ejecutable de Tauri (Release)
+    let candidates = [
+        exe_dir.join("mediadownloader-core.exe"),
+        exe_dir.join("MediaDownloader.Core.exe"),
+        exe_dir.join("binaries").join("mediadownloader-core-x86_64-pc-windows-msvc.exe"),
+    ];
+
+    for bin_path in candidates {
+        if bin_path.exists() {
+            let mut cmd = Command::new(&bin_path);
+            #[cfg(windows)]
+            cmd.creation_flags(CREATE_NO_WINDOW);
+            cmd.env("PORT", BACKEND_PORT.to_string());
+            cmd.env("PARENT_PID", &current_pid);
+            if let Ok(child) = cmd.spawn() {
+                println!("[Tauri] Sidecar .NET iniciado ({:?}) con PID {}", bin_path, child.id());
+                return Some(child);
+            }
         }
     }
 
@@ -56,7 +65,6 @@ fn start_backend() -> Option<Child> {
     #[cfg(windows)]
     cmd.creation_flags(CREATE_NO_WINDOW);
 
-    // Buscar la ruta de src-backend relativa al directorio actual
     let project_path = if std::path::Path::new("src-backend/MediaDownloader.Core.csproj").exists() {
         "src-backend/MediaDownloader.Core.csproj"
     } else if std::path::Path::new("../src-backend/MediaDownloader.Core.csproj").exists() {
@@ -67,10 +75,11 @@ fn start_backend() -> Option<Child> {
 
     cmd.args(["run", "--project", project_path]);
     cmd.env("PORT", BACKEND_PORT.to_string());
+    cmd.env("PARENT_PID", &current_pid);
 
     match cmd.spawn() {
         Ok(child) => {
-            println!("[Tauri] Proceso .NET iniciado con PID {}", child.id());
+            println!("[Tauri] Proceso .NET (dev) iniciado con PID {}", child.id());
             Some(child)
         }
         Err(err) => {

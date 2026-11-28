@@ -1,6 +1,25 @@
+using System.Diagnostics;
 using System.Text.Json;
 using MediaDownloader.Core.Models;
 using MediaDownloader.Core.Services;
+
+// Watchdog de proceso padre: si Tauri se cierra abruptamente, el sidecar .NET termina automáticamente
+if (Environment.GetEnvironmentVariable("PARENT_PID") is string pidStr && int.TryParse(pidStr, out int parentPid))
+{
+    _ = Task.Run(async () =>
+    {
+        try
+        {
+            using var parent = Process.GetProcessById(parentPid);
+            await parent.WaitForExitAsync();
+            Environment.Exit(0);
+        }
+        catch
+        {
+            Environment.Exit(0);
+        }
+    });
+}
 
 var builder = WebApplication.CreateBuilder(args);
 

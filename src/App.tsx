@@ -268,9 +268,11 @@ export function App() {
       {/* Header Minimalista Obsidian */}
       <header className="h-14 px-6 border-b border-zinc-200 dark:border-[#1E232C] bg-white/80 dark:bg-[#0D0F13]/80 backdrop-blur-md flex items-center justify-between shrink-0">
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-500">
-            <Download className="w-4 h-4" />
-          </div>
+          <img
+            src="/logo.png"
+            alt="MediaDownloader Logo"
+            className="w-9 h-9 rounded-lg object-contain"
+          />
           <div className="leading-tight">
             <h1 className="text-sm font-bold tracking-tight text-zinc-900 dark:text-white">
               MediaDownloader

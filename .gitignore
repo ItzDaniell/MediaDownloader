@@ -38,3 +38,4 @@ dist-ssr/
 
 # Tauri / Rust target
 src-tauri/target/
+src-tauri/binaries/
