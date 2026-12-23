@@ -6,7 +6,7 @@
 
 **A modern, fast, and lightweight desktop application for extracting audio and video from YouTube and X (Twitter).**
 
-[![Release](https://img.shields.io/badge/version-1.0.0-10b981.svg)](https://github.com)
+[![Release](https://img.shields.io/badge/version-1.0.1-10b981.svg)](https://github.com)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Tauri 2](https://img.shields.io/badge/Tauri-2.0-24c8db.svg)](https://tauri.app/)
 [![.NET 8](https://img.shields.io/badge/.NET-8.0-512bd4.svg)](https://dotnet.microsoft.com/)
