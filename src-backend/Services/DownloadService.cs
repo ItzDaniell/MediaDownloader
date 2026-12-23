@@ -120,8 +120,8 @@ namespace MediaDownloader.Core.Services
             try
             {
                 var match = Regex.Match(
-                    url, 
-                    @"(?:twitter\.com|x\.com)\/(?:#!\/)?(\w+)\/status\/(\d+)", 
+                    url,
+                    @"(?:twitter\.com|x\.com)\/(?:#!\/)?(\w+)\/status\/(\d+)(?:\/video\/(\d+))?",
                     RegexOptions.IgnoreCase);
 
                 if (!match.Success)
@@ -129,6 +129,11 @@ namespace MediaDownloader.Core.Services
 
                 string username = match.Groups[1].Value;
                 string statusId = match.Groups[2].Value;
+                int requestedIndex = 0;
+                if (match.Groups[3].Success && int.TryParse(match.Groups[3].Value, out int idx) && idx > 0)
+                {
+                    requestedIndex = idx - 1;
+                }
 
                 string[] endpoints = new[]
                 {
@@ -141,7 +146,8 @@ namespace MediaDownloader.Core.Services
                     try
                     {
                         using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
-                        request.Headers.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36");
+                        request.Headers.UserAgent.ParseAdd("MediaDownloader/1.0");
+                        request.Headers.Accept.ParseAdd("application/json");
 
                         using var response = await _httpClient.SendAsync(request);
                         if (!response.IsSuccessStatusCode)
@@ -151,24 +157,46 @@ namespace MediaDownloader.Core.Services
                         using var doc = JsonDocument.Parse(json);
                         var root = doc.RootElement;
 
+                        // Esquema 1: fxtwitter (tweet.media.videos[])
                         if (root.TryGetProperty("tweet", out var tweet) &&
                             tweet.TryGetProperty("media", out var media) &&
                             media.TryGetProperty("videos", out var videos) &&
                             videos.ValueKind == JsonValueKind.Array &&
                             videos.GetArrayLength() > 0)
                         {
-                            var firstVideo = videos[0];
-                            string? videoUrl = null;
-
-                            if (firstVideo.TryGetProperty("url", out var urlElem))
+                            int targetIdx = Math.Clamp(requestedIndex, 0, videos.GetArrayLength() - 1);
+                            var targetVideo = videos[targetIdx];
+                            if (targetVideo.TryGetProperty("url", out var urlElem))
                             {
-                                videoUrl = urlElem.GetString();
+                                string? videoUrl = urlElem.GetString();
+                                if (!string.IsNullOrEmpty(videoUrl))
+                                    return (videoUrl, $"{username}_{statusId}");
+                            }
+                        }
+
+                        // Esquema 2: vxtwitter (media_extended[])
+                        if (root.TryGetProperty("media_extended", out var mediaExt) &&
+                            mediaExt.ValueKind == JsonValueKind.Array &&
+                            mediaExt.GetArrayLength() > 0)
+                        {
+                            var videoUrls = new List<string>();
+                            foreach (var item in mediaExt.EnumerateArray())
+                            {
+                                string? type = item.TryGetProperty("type", out var typeElem) ? typeElem.GetString() : null;
+                                string? itemUrl = item.TryGetProperty("url", out var urlElem) ? urlElem.GetString() : null;
+
+                                if (!string.IsNullOrEmpty(itemUrl) &&
+                                    (string.Equals(type, "video", StringComparison.OrdinalIgnoreCase) ||
+                                     string.Equals(type, "gif", StringComparison.OrdinalIgnoreCase)))
+                                {
+                                    videoUrls.Add(itemUrl);
+                                }
                             }
 
-                            if (!string.IsNullOrEmpty(videoUrl))
+                            if (videoUrls.Count > 0)
                             {
-                                string title = $"{username}_{statusId}";
-                                return (videoUrl, title);
+                                int targetIdx = Math.Clamp(requestedIndex, 0, videoUrls.Count - 1);
+                                return (videoUrls[targetIdx], $"{username}_{statusId}");
                             }
                         }
                     }
